@@ -47,7 +47,7 @@ def linux(binary,out,arch,version,tmp):
     run("dpkg-deb","--info",out/f"lansprig-linux-{arch}.deb")
     top=tmp/"rpm"; top.mkdir()
     spec=tmp/"lansprig.spec"
-    spec.write_text(f"""%global debug_package %{nil}
+    spec.write_text(f"""%global debug_package %{{nil}}
 %global _build_id_links none
 Name: lansprig
 Version: {version}
