@@ -1,0 +1,53 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Validate tag
+        shell: pwsh
+        run: |
+          $version = (Select-String Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Tag must match Cargo.toml" }
+      - run: rustup update stable && rustup default stable
+      - run: cargo test --locked
+      - run: node tests/app-links.cjs
+      - run: cargo build --release --locked
+      - name: Package release
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/lansprig.exe dist/lansprig-windows-x64.exe
+          Copy-Item LICENSE dist/LICENSE.txt
+          $hash=(Get-FileHash dist/lansprig-windows-x64.exe).Hash.ToLower()
+          "$hash  lansprig-windows-x64.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          if ((Get-Item dist/lansprig-windows-x64.exe).VersionInfo.ProductName -ne 'LanSprig') { throw 'Missing executable resources' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-windows
+          path: dist/
+          if-no-files-found: error
+  draft:
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-windows
+          path: dist
+      - name: Create draft prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --generate-notes --title "LanSprig $GITHUB_REF_NAME"

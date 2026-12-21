@@ -1,0 +1,12 @@
+const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
+const source=fs.readFileSync("src/web/app.js","utf8").split('(()=>{"use strict";')[0];
+const externalIntent=vm.runInNewContext(source+"\nexternalIntent",{URL,encodeURIComponent});
+const url="http://192.168.1.161:8080/token/Movie%20Name%2Emp4";
+const intent=externalIntent("Android","video","video/mp4",url);
+assert.equal(intent,"intent://192.168.1.161:8080/token/Movie%20Name.mp4#Intent;scheme=http;action=android.intent.action.VIEW;type=video/*;S.browser_fallback_url=http%3A%2F%2F192.168.1.161%3A8080%2Ftoken%2FMovie%2520Name.mp4;end");
+for(const [kind,mime,type] of [["audio","audio/mpeg","audio/*"],["image","image/png","image/*"],["pdf","application/pdf","application/pdf"],["file","application/octet-stream","application/octet-stream"]])assert.ok(externalIntent("Android",kind,mime,url).includes(";type="+type+";"));
+for(const p of ["Windows","macOS","Linux","iOS"])assert.equal(externalIntent(p,"video","video/mp4",url),null);
+assert.equal(externalIntent("Android","folder","inode/directory",url),null);
+assert.equal(externalIntent("Android","video","video/mp4","file:///tmp/movie.mp4"),null);
+assert.ok(!intent.includes(";package="));
+console.log("Generic intent routing tests passed");

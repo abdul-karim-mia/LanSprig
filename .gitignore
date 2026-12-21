@@ -1,0 +1,13 @@
+/target/
+/dev-test-fixture/
+/website/downloads/
+/dist/
+.vercel/
+.env
+.env.*
+*.log
+*.pfx
+*.pem
+*.key
+.DS_Store
+Thumbs.db
