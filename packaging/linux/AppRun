@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export LANSPRIG_BIN="$HERE/usr/bin/lansprig"
+exec "$HERE/usr/bin/lansprig-launcher" "$@"

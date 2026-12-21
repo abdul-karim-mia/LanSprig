@@ -165,7 +165,7 @@ pub fn run(remove: bool) -> Result<(), Error> {
     #[cfg(target_os = "linux")]
     let files: Vec<(PathBuf, String, bool)> = vec![
         (
-            home.join(".local/share/applications/lansprig.desktop"),
+            home.join(".local/share/applications/lansprig-share.desktop"),
             format!(
                 "[Desktop Entry]\nType=Application\nName=Share over LAN\nExec=\"{}\" --shell %F\nIcon=lansprig\nTerminal=false\nNoDisplay=true\nMimeType=inode/directory;application/octet-stream;\n",
                 exe.display()

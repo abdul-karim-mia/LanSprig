@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=LanSprig
+Comment=Temporary file and folder sharing
+Exec=lansprig-launcher
+Icon=lansprig
+Terminal=false
+Categories=Network;FileTransfer;

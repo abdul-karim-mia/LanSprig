@@ -1,0 +1,29 @@
+#!/bin/bash
+set -e
+HERE="$(cd "$(dirname "$0")" && pwd)"
+BIN="$HERE/lansprig"
+if [[ $# -gt 0 ]]; then exec "$BIN" "$@"; fi
+choice="$(/usr/bin/osascript -e 'choose from list {"Share a file", "Share a folder", "Enable Finder integration", "Remove Finder integration", "About LanSprig"} with title "LanSprig" with prompt "What would you like to do?"' 2>/dev/null)" || exit 0
+case "$choice" in
+  "Share a file") path="$(/usr/bin/osascript -e 'POSIX path of (choose file)' 2>/dev/null)" || exit 0;;
+  "Share a folder") path="$(/usr/bin/osascript -e 'POSIX path of (choose folder)' 2>/dev/null)" || exit 0;;
+  "Enable Finder integration") "$BIN" --install && /usr/bin/osascript -e 'display dialog "Finder integration installed. Look under Services or Quick Actions." buttons {"OK"}'; exit;;
+  "Remove Finder integration") "$BIN" --uninstall && /usr/bin/osascript -e 'display dialog "Finder integration removed." buttons {"OK"}'; exit;;
+  "About LanSprig") /usr/bin/osascript -e 'display dialog "LanSprig — MIT-licensed temporary file sharing. Choose a file or folder to share. Source: github.com/abdul-karim-mia/LanSprig" buttons {"OK"}'; exit;;
+  *) exit 0;;
+esac
+provider="$(/usr/bin/osascript -e 'choose from list {"Local network", "Pinggy", "Cloudflare Quick Tunnel"} with title "LanSprig" with prompt "Share using (view only)" default items {"Local network"}' 2>/dev/null)" || exit 0
+case "$provider" in
+  "Pinggy") args=(--remote pinggy); max=60;;
+  "Cloudflare Quick Tunnel") args=(--remote cloudflare); max=10080;;
+  "Local network") args=(); max=10080;;
+  *) exit 0;;
+esac
+minutes="$(/usr/bin/osascript -e "text returned of (display dialog \"Expires after minutes (1-$max)\" default answer \"30\" buttons {\"Cancel\", \"Share\"} default button \"Share\" cancel button \"Cancel\")" 2>/dev/null)" || exit 0
+if [[ ! "$minutes" =~ ^[0-9]{1,5}$ ]] || (( 10#$minutes < 1 || 10#$minutes > max )); then /usr/bin/osascript -e 'display alert "Invalid duration"'; exit 1; fi
+if link="$("$BIN" --no-dialog --ttl "$((10#$minutes))m" "${args[@]}" "$path" 2>/dev/null)"; then
+  printf '%s' "$link" | /usr/bin/pbcopy
+  /usr/bin/osascript -e 'display notification "Share link copied." with title "LanSprig"'
+else
+  /usr/bin/osascript -e 'display alert "Could not create share" message "Check that the file and selected tunnel client are available."'
+fi

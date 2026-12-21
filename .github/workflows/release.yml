@@ -1,53 +1,84 @@
-name: Release
+name: Package releases
 on:
+  workflow_dispatch:
   push:
     tags: ['v*']
 permissions:
   contents: read
 concurrency:
-  group: release-${{ github.ref }}
+  group: package-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  windows:
-    runs-on: windows-latest
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, platform: windows, arch: x64, target: x86_64-pc-windows-msvc}
+          - {os: windows-11-arm, platform: windows, arch: arm64, target: aarch64-pc-windows-msvc}
+          - {os: macos-15-intel, platform: macos, arch: x64, target: x86_64-apple-darwin}
+          - {os: macos-15, platform: macos, arch: arm64, target: aarch64-apple-darwin}
+          - {os: ubuntu-22.04, platform: linux, arch: x64, target: x86_64-unknown-linux-gnu}
+          - {os: ubuntu-22.04-arm, platform: linux, arch: arm64, target: aarch64-unknown-linux-gnu}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Validate tag
-        shell: pwsh
+      - name: Validate version
+        shell: bash
         run: |
-          $version = (Select-String Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Tag must match Cargo.toml" }
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
+          test -n "$version"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Linux build and packaging tools
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libxkbcommon-dev libdbus-1-dev libwayland-dev rpm dpkg-dev libfuse2
       - run: rustup update stable && rustup default stable
-      - run: cargo test --locked
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo test --locked --target ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }}
       - run: node tests/app-links.cjs
-      - run: cargo build --release --locked
-      - name: Package release
+      - name: Windows setup and portable EXE
+        if: matrix.platform == 'windows'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe","$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object {Test-Path $_} | Select-Object -First 1
+          if (!$iscc) { choco install innosetup --version=6.5.4 -y --no-progress; if($LASTEXITCODE){throw 'Inno Setup install failed'}; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item target/release/lansprig.exe dist/lansprig-windows-x64.exe
-          Copy-Item LICENSE dist/LICENSE.txt
-          $hash=(Get-FileHash dist/lansprig-windows-x64.exe).Hash.ToLower()
-          "$hash  lansprig-windows-x64.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
-          if ((Get-Item dist/lansprig-windows-x64.exe).VersionInfo.ProductName -ne 'LanSprig') { throw 'Missing executable resources' }
+          $binary = (Resolve-Path "target/${{ matrix.target }}/release/lansprig.exe").Path
+          $out = (Resolve-Path dist).Path
+          Copy-Item $binary "dist/lansprig-windows-${{ matrix.arch }}.exe"
+          & $iscc "/DAppVersion=$env:APP_VERSION" "/DArch=${{ matrix.arch }}" "/DBinary=$binary" "/DOutputPath=$out" packaging/windows/LanSprig.iss
+          if($LASTEXITCODE){throw 'Installer build failed'}
+          if ((Get-Item $binary).VersionInfo.ProductName -ne 'LanSprig') { throw 'Missing executable metadata' }
+      - name: macOS and Linux packages
+        if: matrix.platform != 'windows'
+        shell: bash
+        run: |
+          python3 packaging/package.py ${{ matrix.platform }} ${{ matrix.arch }} target/${{ matrix.target }}/release/lansprig dist "$APP_VERSION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: release-windows
+          name: packages-${{ matrix.platform }}-${{ matrix.arch }}
           path: dist/
           if-no-files-found: error
   draft:
-    needs: windows
+    if: github.ref_type == 'tag'
+    needs: package
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: release-windows
+          pattern: packages-*
+          merge-multiple: true
           path: dist
-      - name: Create draft prerelease
+      - name: Generate checksums and create draft
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --generate-notes --title "LanSprig $GITHUB_REF_NAME"
+        run: |
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --generate-notes --title "LanSprig $GITHUB_REF_NAME"

@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+BIN="${LANSPRIG_BIN:-/usr/bin/lansprig}"
+if [ "$#" -gt 0 ]; then exec "$BIN" "$@"; fi
+if ! command -v zenity >/dev/null 2>&1; then
+  printf '%s\n' 'Install zenity to use the LanSprig graphical launcher, or use lansprig from a terminal.' >&2
+  exit 1
+fi
+choice=$(zenity --list --title=LanSprig --text="Choose an action" --column=Action "Share a file" "Share a folder" "Enable file manager integration" "Remove file manager integration" "About LanSprig" --width=390 --height=340) || exit 0
+case "$choice" in
+  "Share a file") path=$(zenity --file-selection --title="Choose a file") || exit 0;;
+  "Share a folder") path=$(zenity --file-selection --directory --title="Choose a folder") || exit 0;;
+  "Enable file manager integration") "$BIN" --install && zenity --info --text="File manager integration installed for this user."; exit;;
+  "Remove file manager integration") "$BIN" --uninstall && zenity --info --text="File manager integration removed."; exit;;
+  "About LanSprig") zenity --info --title=LanSprig --text="Temporary file sharing. MIT licensed. Source: github.com/abdul-karim-mia/LanSprig"; exit;;
+  *) exit 0;;
+esac
+provider=$(zenity --list --title=LanSprig --text="Share using (view only)" --column=Provider "Local network" Pinggy "Cloudflare Quick Tunnel" --width=360 --height=260) || exit 0
+case "$provider" in
+  Pinggy) set -- --remote pinggy; max=60;;
+  "Cloudflare Quick Tunnel") set -- --remote cloudflare; max=10080;;
+  "Local network") set --; max=10080;;
+  *) exit 0;;
+esac
+minutes=$(zenity --entry --title=LanSprig --text="Expires after minutes (1-$max)" --entry-text=30) || exit 0
+case "$minutes" in ''|*[!0-9]*) zenity --error --text="Invalid duration"; exit 1;; esac
+if [ "${#minutes}" -gt 5 ] || [ "$minutes" -lt 1 ] || [ "$minutes" -gt "$max" ]; then zenity --error --text="Invalid duration"; exit 1; fi
+if link=$("$BIN" --no-dialog --ttl "${minutes}m" "$@" "$path" 2>/dev/null); then
+  zenity --entry --title="Share created" --text="Copy this browser link (LanSprig also attempts to copy it)." --entry-text="$link" >/dev/null || :
+else
+  zenity --error --text="Could not create share. Check the file and selected tunnel client."
+fi

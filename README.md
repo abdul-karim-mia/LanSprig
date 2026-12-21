@@ -70,7 +70,7 @@ cargo test --locked
 node tests/app-links.cjs
 ```
 
-Windows executable: `target/release/lansprig.exe`. Linux/macOS executable: `target/release/lansprig`. Native macOS/Linux code exists, but desktop validation is incomplete; Windows x64 is the primary release target.
+Windows executable: `target/release/lansprig.exe`. Linux/macOS executable: `target/release/lansprig`. Native macOS/Linux code exists, but desktop validation is incomplete; Windows is the primary validated desktop platform.
 
 ```powershell
 .\target\release\lansprig.exe --install
@@ -87,6 +87,21 @@ The standalone static site lives in `website/`. See [deployment instructions](we
 
 ## Development and release status
 
-CI tests native builds on Windows, macOS and Linux. Tagging a version matching Cargo.toml triggers a Windows release build and draft prerelease for review. Live tunnels and browser/media tests are opt-in, and desktop compatibility, signing, large-transfer benchmarks and additional platform validation are outstanding.
+CI tests native builds on Windows, macOS and Linux. The Package releases workflow builds x64 and ARM64 installers and portable packages. Tagging a version matching Cargo.toml triggers packaging and a draft prerelease for review. Live tunnels and browser/media tests are opt-in, and desktop compatibility, signing, large-transfer benchmarks and additional platform validation are outstanding.
 
 Contributions welcome: [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT License](LICENSE); dependencies have their own licenses.
+
+
+## Installer packages
+
+The [Releases](https://github.com/abdul-karim-mia/LanSprig/releases) page is the canonical download source. The new packaging workflow produces the following files when its platform jobs succeed:
+
+| Platform | Formats | Architectures |
+|---|---|---|
+| Windows | Setup EXE (Inno Setup), standalone EXE | x64, ARM64 |
+| macOS | DMG containing LanSprig.app | Intel, Apple Silicon |
+| Linux | DEB, RPM, AppImage | x64, ARM64 |
+
+Windows Setup installs per user and registers the Explorer context menu, Send To shortcut and Installed Apps entry. macOS: drag the app into Applications, then open it and enable Finder integration from its menu. Linux: install the appropriate package and open LanSprig from the application menu; AppImage requires executable permission, compatible system libraries and Zenity for the graphical launcher. Enable or remove file-manager integration from the launcher; remove that integration before uninstalling a Linux system package or deleting the Mac app.
+
+The macOS/Linux launchers currently offer **view-only** sharing, provider choice and duration, not the full Windows creation dialog or writable filesystem support. Existing shell actions still use the native CLI. macOS bundles are ad-hoc signed, not Developer ID-signed/notarized; Windows packages are unsigned. Use verified checksums and review OS security prompts. No MSI is included.
